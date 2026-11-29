@@ -162,7 +162,7 @@ const Flip={
   async connect(){
     if(!navigator.bluetooth) throw new Error("No Web Bluetooth (use Chrome on Android)");
     setChip("busy");
-    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"Flipper"}],optionalServices:[SVC]});
+    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
     dev.addEventListener("gattserverdisconnected",()=>{setChip("off");toast("Flipper disconnected");refreshList();});
     const g=await dev.gatt.connect();
     const s=await g.getPrimaryService(SVC);
@@ -322,7 +322,7 @@ function setChip(state){
 $("#bleChip").onclick=async()=>{if(Flip.connected)return;try{await Flip.connect();setChip();toast("Flipper connected");await refreshList();}catch(e){setChip();if(e&&e.name!=="NotFoundError")toast(e.message||"Connect failed");}};
 $("#startCam").onclick=startCamera;
 if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
-setChip();refreshList();
+setChip();refreshList();log("ready · v2 — tap Connect, then pick your Flipper");
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 </script>
