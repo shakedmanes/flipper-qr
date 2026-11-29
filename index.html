@@ -121,6 +121,7 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 </main>
 <div id="toast"></div>
 
+<script src="zxing-reader.js"></script>
 <script src="jsqr.js"></script>
 <script>
 "use strict";
@@ -218,13 +219,28 @@ const Flip={
   remove(path){return this.req(bDelete,[path]);},
 };
 
-/* ---------- barcode decoding ---------- */
+/* ---------- barcode decoding: zxing-wasm primary, BarcodeDetector + jsQR fallback ---------- */
+const ZFORMATS=["QRCode","MicroQRCode","DataMatrix","Aztec","PDF417","Code128","EAN-13","Code39","ITF"];
+const FMAP={QRCode:"qr_code",MicroQRCode:"qr_code",DataMatrix:"data_matrix",Aztec:"aztec",PDF417:"pdf417",Code128:"code_128","EAN-13":"ean_13",Code39:"code_39",ITF:"itf"};
+const normFmt=f=>FMAP[f]||(f||"").toLowerCase().replace(/[^a-z0-9]+/g,"_");
 let BD=null;
 if("BarcodeDetector" in window){try{BD=new window.BarcodeDetector({formats:["qr_code","data_matrix","aztec","pdf417","code_128","ean_13","code_39","itf"]});}catch(e){}}
+const zxReady=()=>window.ZXingWASM&&typeof ZXingWASM.readBarcodes==="function";
+function zxInit(){ if(!zxReady())return;
+  try{ZXingWASM.setZXingModuleOverrides({locateFile:p=>p&&p.endsWith(".wasm")?"zxing_reader.wasm":p});}catch(e){}
+  try{ZXingWASM.readBarcodes(new ImageData(1,1),{formats:ZFORMATS}).catch(()=>{});}catch(e){} // warm up the wasm
+}
+async function zxDecode(id){ if(!zxReady())return null;
+  try{const r=await ZXingWASM.readBarcodes(id,{tryHarder:true,tryInvert:true,tryRotate:true,tryDownscale:true,formats:ZFORMATS});
+    if(r&&r.length&&r[0].text)return{value:r[0].text,format:normFmt(r[0].format)};}catch(e){}
+  return null;
+}
 function jsqrDecode(id){ if(typeof jsQR!=="function")return null; const r=jsQR(id.data,id.width,id.height,{inversionAttempts:"attemptBoth"}); return r&&r.data?{value:r.data,format:"qr_code"}:null; }
 async function detect(cv,ctx){
-  if(BD){try{const c=await BD.detect(cv);if(c&&c.length)return{value:c[0].rawValue,format:c[0].format};}catch(e){}}
-  return jsqrDecode(ctx.getImageData(0,0,cv.width,cv.height));
+  const id=ctx.getImageData(0,0,cv.width,cv.height);
+  const z=await zxDecode(id); if(z)return z;
+  if(BD){try{const c=await BD.detect(cv);if(c&&c.length)return{value:c[0].rawValue,format:normFmt(c[0].format)};}catch(e){}}
+  return jsqrDecode(id);
 }
 
 /* ---------- camera ---------- */
@@ -253,8 +269,10 @@ $("#pickPhoto").onclick=()=>$("#fileInput").click();
 $("#fileInput").onchange=async e=>{
   const f=e.target.files&&e.target.files[0];if(!f)return;
   const bmp=await createImageBitmap(f).catch(()=>null);if(!bmp){toast("Couldn't read image");return;}
-  const cv=document.createElement("canvas");cv.width=bmp.width;cv.height=bmp.height;
-  const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(bmp,0,0);
+  const MAX=2000,s=Math.min(1,MAX/Math.max(bmp.width,bmp.height));
+  const w=Math.max(1,Math.round(bmp.width*s)),h=Math.max(1,Math.round(bmp.height*s));
+  const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+  const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(bmp,0,0,w,h);
   const hit=await detect(cv,cx);e.target.value="";
   if(hit)onDecoded(hit);else toast("No barcode found in that photo");
 };
@@ -322,7 +340,8 @@ function setChip(state){
 $("#bleChip").onclick=async()=>{if(Flip.connected)return;try{await Flip.connect();setChip();toast("Flipper connected");await refreshList();}catch(e){setChip();if(e&&e.name!=="NotFoundError")toast(e.message||"Connect failed");}};
 $("#startCam").onclick=startCamera;
 if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
-setChip();refreshList();log("ready · v2 — tap Connect, then pick your Flipper");
+zxInit();
+setChip();refreshList();log("ready · v3 — tap Connect, then pick your Flipper");
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 </script>

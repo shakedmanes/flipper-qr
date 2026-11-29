@@ -1,5 +1,5 @@
-const CACHE = "flipqr-v2";
-const CORE = ["./","./index.html","./jsqr.js","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-maskable.png"];
+const CACHE = "flipqr-v3";
+const CORE = ["./","./index.html","./jsqr.js","./zxing-reader.js","./zxing_reader.wasm","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-maskable.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
@@ -9,7 +9,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
-  if (req.mode === "navigate") {                 // network-first for the page itself
+  if (req.mode === "navigate") {
     e.respondWith(fetch(req).then(res => {
       try { const c = res.clone(); caches.open(CACHE).then(x => x.put("./index.html", c)); } catch (_) {}
       return res;
