@@ -163,7 +163,7 @@ const Flip={
   async connect(){
     if(!navigator.bluetooth) throw new Error("No Web Bluetooth (use Chrome on Android)");
     setChip("busy");
-    const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]});
+    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"Flipper"}],optionalServices:[SVC]});
     dev.addEventListener("gattserverdisconnected",()=>{setChip("off");toast("Flipper disconnected");refreshList();});
     const g=await dev.gatt.connect();
     const s=await g.getPrimaryService(SVC);
@@ -377,7 +377,7 @@ $("#saveBtn").onclick=async()=>{
     const r=await Flip.write(QR_DIR+"/"+nm+".qrcode",content);
     if(r.status){throw new Error("Flipper error "+r.status);}
     toast("Saved “"+nm+"” to Flipper");log("wrote "+nm+".qrcode ("+content.length+" B)");
-    $("#resultCard").classList.add("hidden");await refreshList();startCamera();
+    $("#resultCard").classList.add("hidden");current=null;await refreshList();
   }catch(e){toast("Save failed: "+(e.message||e));}
   finally{btn.textContent=old;btn.disabled=false;}
 };
@@ -415,7 +415,7 @@ $("#bleChip").onclick=async()=>{if(Flip.connected)return;try{await Flip.connect(
 $("#startCam").onclick=startCamera;
 if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
 zxInit();
-setChip();refreshList();log("ready · v6 — tap Connect, then pick your Flipper");
+setChip();refreshList();log("Tap Connect, then pick your Flipper");
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 </script>
