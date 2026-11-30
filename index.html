@@ -265,15 +265,40 @@ async function loop(){
   }
   requestAnimationFrame(loop);
 }
+function drawDown(src,iw,ih){
+  const MAX=2000,s=Math.min(1,MAX/Math.max(iw,ih));
+  const w=Math.max(1,Math.round(iw*s)),h=Math.max(1,Math.round(ih*s));
+  const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+  const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(src,0,0,w,h);
+  return {cv,cx};
+}
+async function fileToCanvas(f){
+  // Primary: <img> + objectURL — most compatible on Android (system codec, incl. HEIC)
+  const url=URL.createObjectURL(f);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(0);i.src=url;});
+    const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+    if(iw&&ih)return drawDown(img,iw,ih);
+  }catch(e){}finally{URL.revokeObjectURL(url);}
+  // Fallback: createImageBitmap
+  try{const bmp=await createImageBitmap(f);return drawDown(bmp,bmp.width,bmp.height);}catch(e){}
+  return null;
+}
+async function zxDecodeBlob(f){ if(!zxReady())return null;
+  try{const r=await ZXingWASM.readBarcodes(f,{tryHarder:true,tryInvert:true,tryRotate:true,tryDownscale:true,formats:ZFORMATS});
+    if(r&&r.length&&r[0].text)return{value:r[0].text,format:normFmt(r[0].format)};}catch(e){}
+  return null;
+}
 $("#pickPhoto").onclick=()=>$("#fileInput").click();
 $("#fileInput").onchange=async e=>{
-  const f=e.target.files&&e.target.files[0];if(!f)return;
-  const bmp=await createImageBitmap(f).catch(()=>null);if(!bmp){toast("Couldn't read image");return;}
-  const MAX=2000,s=Math.min(1,MAX/Math.max(bmp.width,bmp.height));
-  const w=Math.max(1,Math.round(bmp.width*s)),h=Math.max(1,Math.round(bmp.height*s));
-  const cv=document.createElement("canvas");cv.width=w;cv.height=h;
-  const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(bmp,0,0,w,h);
-  const hit=await detect(cv,cx);e.target.value="";
+  const f=e.target.files&&e.target.files[0];e.target.value="";if(!f)return;
+  toast("Reading photo…");
+  let hit=await zxDecodeBlob(f);           // 1) ZXing decodes the raw file bytes
+  if(!hit){                                // 2) else render to canvas + full detect chain
+    const r=await fileToCanvas(f);
+    if(!r){toast("Couldn't read that image — try a JPG/PNG screenshot of the QR");return;}
+    hit=await detect(r.cv,r.cx);
+  }
   if(hit)onDecoded(hit);else toast("No barcode found in that photo");
 };
 
@@ -341,7 +366,7 @@ $("#bleChip").onclick=async()=>{if(Flip.connected)return;try{await Flip.connect(
 $("#startCam").onclick=startCamera;
 if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
 zxInit();
-setChip();refreshList();log("ready · v3 — tap Connect, then pick your Flipper");
+setChip();refreshList();log("ready · v4 — tap Connect, then pick your Flipper");
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 </script>
