@@ -62,6 +62,7 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 .saved li{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
 .saved .nm{font-weight:600}.saved .cd{font-family:ui-monospace,monospace;font-size:.76rem;color:var(--muted);word-break:break-all}
 .saved .meta{flex:1;min-width:0}
+.saved .go{flex:none;width:auto;padding:9px 16px;border-radius:10px;font-size:.86rem}
 .icon-btn{flex:none;border:none;background:transparent;color:var(--muted);font:inherit;font-size:1.05rem;cursor:pointer;padding:6px 9px;border-radius:8px}
 .icon-btn:hover{color:var(--bad);background:var(--surface-2)}
 .empty{color:var(--muted);font-size:.86rem;text-align:center;padding:14px 4px}
@@ -155,6 +156,7 @@ const bMkdir =(id,p)=>mkMain(id,flen(13,fstr(1,p)));
 const bWrite =(id,p,data)=>mkMain(id,flen(11,cat([fstr(1,p),flen(2,flen(4,data))])));
 const bList  =(id,p)=>mkMain(id,flen(7,fstr(1,p)));
 const bDelete=(id,p)=>mkMain(id,flen(12,fstr(1,p)));
+const bStart =(id,name,args)=>mkMain(id,flen(16,cat([fstr(1,name),fstr(2,args)]))); // app_start_request
 
 /* ---------- Flipper over BLE ---------- */
 const Flip={
@@ -217,6 +219,27 @@ const Flip={
   write(path,content){return this.req(bWrite,[path,te.encode(content)]);},
   list(){return this.req(bList,[QR_DIR]);},
   remove(path){return this.req(bDelete,[path]);},
+  fap:null,
+  async findFap(){ // locate qrcode.fap under /ext/apps/<category>/ (cached)
+    if(this.fap)return this.fap;
+    const root=await this.req(bList,["/ext/apps"]).catch(()=>({files:[]}));
+    let cats=(root.files||[]).filter(f=>f.dir).map(f=>f.name);
+    const first=["Misc","Tools","GPIO"];
+    cats=first.filter(c=>cats.includes(c)).concat(cats.filter(c=>!first.includes(c)));
+    for(const c of cats){
+      const r=await this.req(bList,["/ext/apps/"+c]).catch(()=>({files:[]}));
+      const hit=(r.files||[]).find(f=>!f.dir&&/qr.?code\.fap$/i.test(f.name));
+      if(hit){this.fap="/ext/apps/"+c+"/"+hit.name;return this.fap;}
+    }
+    return null;
+  },
+  async open(filePath){ // launch the QR app showing this file
+    const fap=await this.findFap();
+    if(!fap)throw new Error("QR Code app not found on the Flipper (no qrcode.fap under /ext/apps)");
+    const r=await this.req(bStart,[fap,filePath]);
+    if(r.status)throw new Error("Flipper busy — press Back to close the current app, then Open again");
+    return r;
+  },
 };
 
 /* ---------- barcode decoding: zxing-wasm primary, BarcodeDetector + jsQR fallback ---------- */
@@ -398,9 +421,17 @@ async function refreshList(){
     const nm=document.createElement("div");nm.className="nm";nm.textContent=it.name.replace(/\.qrcode$/i,"");
     const cd=document.createElement("div");cd.className="cd";cd.textContent=it.name;
     meta.append(nm,cd);
+    const go=document.createElement("button");go.className="btn primary go";go.type="button";go.textContent="Open";
+    go.onclick=async()=>{
+      if(!Flip.connected){toast("Connect the Flipper first");return;}
+      const t=go.textContent;go.textContent="Opening…";go.disabled=true;
+      try{await Flip.open(QR_DIR+"/"+it.name);toast("Showing “"+nm.textContent+"” on the Flipper");}
+      catch(e){toast(e.message||"Open failed");}
+      finally{go.textContent=t;go.disabled=false;}
+    };
     const del=document.createElement("button");del.className="icon-btn";del.type="button";del.textContent="✕";
     del.onclick=async()=>{del.disabled=true;try{await Flip.remove(QR_DIR+"/"+it.name);toast("Deleted “"+nm.textContent+"”");await refreshList();}catch(e){toast("Delete failed");del.disabled=false;}};
-    li.append(meta,del);ul.appendChild(li);
+    li.append(meta,go,del);ul.appendChild(li);
   }
 }
 $("#refreshBtn").onclick=refreshList;
