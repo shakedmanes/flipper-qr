@@ -167,9 +167,12 @@ const Flip={
   async connect(all){
     if(!navigator.bluetooth) throw new Error("No Web Bluetooth (use Chrome on Android)");
     setChip("busy");
-    const opts=all?{acceptAllDevices:true,optionalServices:[SVC]}
-                  :{filters:[{services:[SVC]},{namePrefix:"Flipper"}],optionalServices:[SVC]};
+    const filters=[{services:[SVC]},{namePrefix:"Flipper"}];
+    let saved="";try{saved=localStorage.getItem("flipName")||"";}catch(e){}
+    if(saved)filters.unshift({namePrefix:saved}); // remember THIS Flipper's advertised name
+    const opts=all?{acceptAllDevices:true,optionalServices:[SVC]}:{filters,optionalServices:[SVC]};
     const dev=await navigator.bluetooth.requestDevice(opts);
+    try{if(dev.name)localStorage.setItem("flipName",dev.name);}catch(e){}
     dev.addEventListener("gattserverdisconnected",()=>{setChip("off");toast("Flipper disconnected");refreshList();});
     const g=await dev.gatt.connect();
     const s=await g.getPrimaryService(SVC);
