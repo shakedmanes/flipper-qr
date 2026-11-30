@@ -291,22 +291,62 @@ async function zxDecodeBlob(f){ if(!zxReady())return null;
     if(r&&r.length&&r[0].text)return{value:r[0].text,format:normFmt(r[0].format)};}catch(e){}
   return null;
 }
+/* ---- HEIC/HEIF support (Android browsers can't decode these natively) ---- */
+async function sniffHeic(f){
+  if(/hei[cf]|heic-sequence|heif-sequence/i.test(f.type||""))return true;
+  if(/\.(heic|heif)$/i.test(f.name||""))return true;
+  try{const b=new Uint8Array(await f.slice(0,16).arrayBuffer());
+    if(b[4]===0x66&&b[5]===0x74&&b[6]===0x79&&b[7]===0x70){ // 'ftyp' box
+      const brand=String.fromCharCode(b[8],b[9],b[10],b[11]);
+      if(/heic|heix|hevc|heim|heis|hevm|hevs|mif1|msf1|heif/i.test(brand))return true;
+    }
+  }catch(e){}
+  return false;
+}
+let _heifMod=null,_heifLoad=null;
+function loadHeif(){
+  if(window.libheif)return Promise.resolve();
+  if(_heifLoad)return _heifLoad;
+  _heifLoad=new Promise((res,rej)=>{const s=document.createElement("script");s.src="libheif.js";
+    s.onload=()=>res();s.onerror=()=>rej(new Error("heif engine failed to load"));document.head.appendChild(s);});
+  return _heifLoad;
+}
+async function heifToCanvas(f){
+  await loadHeif();
+  if(!_heifMod)_heifMod=window.libheif();
+  const buf=new Uint8Array(await f.arrayBuffer());
+  const imgs=new _heifMod.HeifDecoder().decode(buf);
+  if(!imgs||!imgs.length)return null;
+  const img=imgs[0],w=img.get_width(),h=img.get_height();
+  const full=document.createElement("canvas");full.width=w;full.height=h;
+  const fcx=full.getContext("2d",{willReadFrequently:true});
+  const idata=fcx.createImageData(w,h);
+  await new Promise((res,rej)=>{img.display(idata,dd=>dd?res():rej(new Error("heif render failed")));});
+  fcx.putImageData(idata,0,0);
+  return drawDown(full,w,h); // downscale big camera photos for faster decode
+}
 $("#pickPhoto").onclick=()=>$("#fileInput").click();
 $("#fileInput").onchange=async e=>{
   const f=e.target.files&&e.target.files[0];e.target.value="";if(!f)return;
   const diag=["type="+(f.type||"?"),Math.round(f.size/1024)+"KB"];
   log("photo: "+diag.join(" · "));toast("Reading photo…");
-  let hit=await zxDecodeBlob(f);diag.push("zxblob:"+(hit?"hit":"none"));  // 1) ZXing on raw bytes
-  if(!hit){                                                               // 2) render + full detect chain
-    const r=await fileToCanvas(f,diag);
-    if(!r){
-      const heic=/heic|heif/i.test(f.type||"")||/\.hei[cf]$/i.test(f.name||"");
-      log("photo FAILED · "+diag.join(" · "));
-      toast(heic?"That's a HEIC photo Android can't open here — open it in Gallery, screenshot it, pick the screenshot":"Couldn't load that image — open it in Gallery, screenshot it, and pick the screenshot",4500);
-      return;
+  let hit=null;
+  try{
+    if(await sniffHeic(f)){                                   // HEIC/HEIF → decode with libheif
+      diag.push("heic");toast("Converting HEIC…",6000);
+      const r=await heifToCanvas(f);
+      if(!r){diag.push("heif:none");log("photo FAILED · "+diag.join(" · "));toast("Couldn't decode that HEIC photo",4000);return;}
+      diag.push("heif:ok");
+      hit=await detect(r.cv,r.cx);diag.push("detect:"+(hit?"hit":"none"));
+    } else {
+      hit=await zxDecodeBlob(f);diag.push("zxblob:"+(hit?"hit":"none"));  // 1) ZXing on raw bytes
+      if(!hit){                                                           // 2) render + full detect chain
+        const r=await fileToCanvas(f,diag);
+        if(!r){log("photo FAILED · "+diag.join(" · "));toast("Couldn't load that image — try a screenshot of the QR",4500);return;}
+        hit=await detect(r.cv,r.cx);diag.push("detect:"+(hit?"hit":"none"));
+      }
     }
-    hit=await detect(r.cv,r.cx);diag.push("detect:"+(hit?"hit":"none"));
-  }
+  }catch(err){const m=(err&&err.message)||String(err);diag.push("ex:"+m);log("photo FAILED · "+diag.join(" · "));toast("Photo error: "+m,4500);return;}
   log("photo: "+diag.join(" · "));
   if(hit)onDecoded(hit);else toast("No barcode found in that photo — try a tighter crop",4000);
 };
@@ -375,7 +415,7 @@ $("#bleChip").onclick=async()=>{if(Flip.connected)return;try{await Flip.connect(
 $("#startCam").onclick=startCamera;
 if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
 zxInit();
-setChip();refreshList();log("ready · v5 — tap Connect, then pick your Flipper");
+setChip();refreshList();log("ready · v6 — tap Connect, then pick your Flipper");
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 </script>
