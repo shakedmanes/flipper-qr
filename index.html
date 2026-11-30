@@ -66,6 +66,7 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 .icon-btn{flex:none;border:none;background:transparent;color:var(--muted);font:inherit;font-size:1.05rem;cursor:pointer;padding:6px 9px;border-radius:8px}
 .icon-btn:hover{color:var(--bad);background:var(--surface-2)}
 .empty{color:var(--muted);font-size:.86rem;text-align:center;padding:14px 4px}
+.linkbtn{display:block;width:100%;margin-top:10px;background:none;border:none;color:var(--muted);font:inherit;font-size:.8rem;text-decoration:underline;cursor:pointer;padding:6px}
 .steps{color:var(--muted);font-size:.82rem;margin:8px 2px 0;padding-left:1.1em}.steps li{margin:3px 0}
 #log{font-family:ui-monospace,monospace;font-size:.72rem;color:var(--muted);margin:10px 2px 0;word-break:break-all;min-height:1em}
 #toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
@@ -107,6 +108,7 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
     <ul class="saved" id="savedList"></ul>
     <div class="empty hidden" id="savedEmpty"></div>
     <button id="refreshBtn" class="btn ghost hidden" type="button" style="margin-top:10px">Refresh list</button>
+    <button id="showAllBtn" class="linkbtn" type="button">Don't see your Flipper? Show all Bluetooth devices</button>
     <div id="log"></div>
   </div>
 
@@ -162,10 +164,12 @@ const bStart =(id,name,args)=>mkMain(id,flen(16,cat([fstr(1,name),fstr(2,args)])
 const Flip={
   dev:null,srv:null,rx:null,tx:null,seq:0,pend:new Map(),buf:new Uint8Array(0),
   get connected(){return this.dev&&this.dev.gatt&&this.dev.gatt.connected;},
-  async connect(){
+  async connect(all){
     if(!navigator.bluetooth) throw new Error("No Web Bluetooth (use Chrome on Android)");
     setChip("busy");
-    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:"Flipper"}],optionalServices:[SVC]});
+    const opts=all?{acceptAllDevices:true,optionalServices:[SVC]}
+                  :{filters:[{services:[SVC]},{namePrefix:"Flipper"}],optionalServices:[SVC]};
+    const dev=await navigator.bluetooth.requestDevice(opts);
     dev.addEventListener("gattserverdisconnected",()=>{setChip("off");toast("Flipper disconnected");refreshList();});
     const g=await dev.gatt.connect();
     const s=await g.getPrimaryService(SVC);
@@ -442,7 +446,9 @@ function setChip(state){
   if(state==="busy"){c.classList.add("busy");l.textContent="Connecting…";return;}
   if(Flip.connected){c.classList.add("on");l.textContent="Flipper ready";}else{c.classList.add("off");l.textContent="Connect";}
 }
-$("#bleChip").onclick=async()=>{if(Flip.connected)return;try{await Flip.connect();setChip();toast("Flipper connected");await refreshList();}catch(e){setChip();if(e&&e.name!=="NotFoundError")toast(e.message||"Connect failed");}};
+async function doConnect(all){if(Flip.connected)return;try{await Flip.connect(all);setChip();toast("Flipper connected");await refreshList();}catch(e){setChip();if(e&&e.name!=="NotFoundError")toast(e.message||"Connect failed");}}
+$("#bleChip").onclick=()=>doConnect(false);
+$("#showAllBtn").onclick=()=>doConnect(true);
 $("#startCam").onclick=startCamera;
 if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
 zxInit();
