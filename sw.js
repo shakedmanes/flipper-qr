@@ -1,5 +1,5 @@
-const CACHE = "flipqr-v11";
-const CORE = ["./","./index.html","./jsqr.js","./zxing-reader.js","./zxing_reader.wasm","./libheif.js","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-maskable.png"];
+const CACHE = "flipqr-v12";
+const CORE = ["./","./index.html","./jsqr.js","./qrcode.js","./zxing-reader.js","./zxing_reader.wasm","./libheif.js","./manifest.webmanifest","./icon-192.png","./icon-512.png","./icon-maskable.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });

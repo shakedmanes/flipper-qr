@@ -74,6 +74,17 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 #toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
   background:var(--fg);color:var(--bg);padding:11px 18px;border-radius:999px;font-weight:600;font-size:.86rem;opacity:0;transition:.25s;pointer-events:none;max-width:88vw;text-align:center;z-index:50}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.qrbox{background:#fff;border-radius:12px;padding:14px;margin:4px auto 10px;max-width:260px;display:flex;align-items:center;justify-content:center}
+.qrbox svg{display:block;width:100%;height:auto}
+.qrcap{font-size:.76rem;color:var(--muted);text-align:center;margin:0 2px 14px}
+.search{width:100%;font:inherit;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg);margin:0 0 12px}
+.saved .eye{flex:none;width:auto;padding:9px 12px;border-radius:10px;font-size:1rem;background:var(--surface-2);color:var(--fg)}
+#qrOverlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:22px;z-index:60}
+#qrOverlay.show{display:flex}
+.qrsheet{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:360px;width:100%;text-align:center}
+.qrsheet .qrbox{max-width:300px}
+.qrsheet .nm{font-weight:700;font-size:1.1rem;margin:0 0 4px}
+.qrsheet .cd{font-family:ui-monospace,monospace;font-size:.78rem;color:var(--muted);word-break:break-all;margin:0 0 16px}
 .hidden{display:none!important}
 </style>
 </head>
@@ -96,6 +107,8 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
   <div class="card hidden" id="resultCard">
     <div class="fmt" id="fmtLabel">QR CODE</div>
     <div class="decoded" id="decoded"></div>
+    <div class="qrbox" id="resultQR"></div>
+    <div class="qrcap">Another phone can scan this QR straight off your screen.</div>
     <label class="fld" for="nameInput">Save as (bus number / name)</label>
     <input id="nameInput" type="text" autocomplete="off" placeholder="e.g. 480" enterkeyhint="done">
     <div class="row" style="margin-top:12px">
@@ -108,6 +121,7 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
   <div class="card">
     <h2 class="sec">On the Flipper <span id="savedCount"></span></h2>
     <div class="pathnote">Stored on the Flipper's SD card in <code id="pathNote"></code> — also visible in the <b>QR Code</b> app.</div>
+    <input id="searchInput" class="search hidden" type="search" inputmode="search" autocomplete="off" placeholder="Search saved codes by name…">
     <ul class="saved" id="savedList"></ul>
     <div class="empty hidden" id="savedEmpty"></div>
     <button id="refreshBtn" class="btn ghost hidden" type="button" style="margin-top:10px">Refresh list</button>
@@ -125,10 +139,17 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
     </ol>
   </div>
 </main>
+<div id="qrOverlay"><div class="qrsheet">
+  <div class="nm" id="ovName"></div>
+  <div class="qrbox" id="ovQR"></div>
+  <div class="cd" id="ovCode"></div>
+  <button class="btn primary" id="ovClose" type="button">Done</button>
+</div></div>
 <div id="toast"></div>
 
 <script src="zxing-reader.js"></script>
 <script src="jsqr.js"></script>
+<script src="qrcode.js"></script>
 <script>
 "use strict";
 const QR_DIR="/ext/apps_data/qrcode";
@@ -162,6 +183,9 @@ const bWrite =(id,p,data)=>mkMain(id,flen(11,cat([fstr(1,p),flen(2,flen(4,data))
 const bList  =(id,p)=>mkMain(id,flen(7,fstr(1,p)));
 const bDelete=(id,p)=>mkMain(id,flen(12,fstr(1,p)));
 const bStart =(id,name,args)=>mkMain(id,flen(16,cat([fstr(1,name),fstr(2,args)]))); // app_start_request
+const bRead  =(id,p)=>mkMain(id,flen(9,fstr(1,p)));                 // storage_read_request
+const bExit  =(id)=>mkMain(id,flen(47,new Uint8Array(0)));          // app_exit_request (close running app)
+const bLoad  =(id,p)=>mkMain(id,flen(48,fstr(1,p)));                // app_load_file_request (swap file in app)
 
 /* ---------- Flipper over BLE ---------- */
 const Flip={
@@ -199,16 +223,18 @@ const Flip={
     this.buf=this.buf.slice(off);
   },
   handle(msg){
-    let id=0,status=0,hasNext=0,listBytes=null;
+    let id=0,status=0,hasNext=0,listBytes=null,readBytes=null;
     for(const[f,v] of fields(msg)){
-      if(f===1)id=v; else if(f===2)status=v; else if(f===3)hasNext=v; else if(f===8)listBytes=v;
+      if(f===1)id=v; else if(f===2)status=v; else if(f===3)hasNext=v; else if(f===8)listBytes=v; else if(f===10)readBytes=v;
     }
     const p=this.pend.get(id); if(!p)return;
     if(status)p.status=status;
     if(listBytes){ for(const[ff,vv] of fields(listBytes)){ if(ff===1){ // repeated File
       let name=null,type=0; for(const[g,w] of fields(vv)){ if(g===1)type=w; else if(g===2)name=td.decode(w);}
       if(name!=null)p.files.push({name,dir:type===1});}}}
-    if(!hasNext){ clearTimeout(p.timer); this.pend.delete(id); p.resolve({status:p.status,files:p.files}); }
+    if(readBytes){ for(const[ff,vv] of fields(readBytes)){ if(ff===1){ // ReadResponse.file
+      for(const[g,w] of fields(vv)){ if(g===4){ const nb=new Uint8Array(p.data.length+w.length);nb.set(p.data);nb.set(w,p.data.length);p.data=nb; } } } } }
+    if(!hasNext){ clearTimeout(p.timer); this.pend.delete(id); p.resolve({status:p.status,files:p.files,data:p.data}); }
   },
   async send(bytes){
     const CH=20; // conservative chunk; Flipper serial reassembles the stream
@@ -221,7 +247,7 @@ const Flip={
   req(builder,args){
     const id=++this.seq; const bytes=builder(id,...args);
     return new Promise((resolve,reject)=>{
-      const p={resolve,reject,status:0,files:[],timer:setTimeout(()=>{this.pend.delete(id);reject(new Error("Flipper timeout"));},9000)};
+      const p={resolve,reject,status:0,files:[],data:new Uint8Array(0),timer:setTimeout(()=>{this.pend.delete(id);reject(new Error("Flipper timeout"));},9000)};
       this.pend.set(id,p);
       this.send(bytes).catch(e=>{clearTimeout(p.timer);this.pend.delete(id);reject(e);});
     });
@@ -229,6 +255,7 @@ const Flip={
   write(path,content){return this.req(bWrite,[path,te.encode(content)]);},
   list(){return this.req(bList,[QR_DIR]);},
   remove(path){return this.req(bDelete,[path]);},
+  read(path){return this.req(bRead,[path]);},
   fap:null,
   async findFap(){ // locate qrcode.fap under /ext/apps/<category>/ (cached)
     if(this.fap)return this.fap;
@@ -246,9 +273,16 @@ const Flip={
   async open(filePath){ // launch the QR app showing this file
     const fap=await this.findFap();
     if(!fap)throw new Error("QR Code app not found on the Flipper (no qrcode.fap under /ext/apps)");
-    const r=await this.req(bStart,[fap,filePath]);
-    if(r.status)throw new Error("Flipper busy — press Back to close the current app, then Open again");
-    return r;
+    let r=await this.req(bStart,[fap,filePath]);
+    if(!r.status)return r;
+    if(r.status===17||r.status===16){                       // another app is already running
+      try{const lf=await this.req(bLoad,[filePath]);if(!lf.status)return lf;}catch(e){} // QR app up? swap file in place
+      await this.req(bExit,[]).catch(()=>{});                // otherwise close the foreground app…
+      await sleep(600);
+      r=await this.req(bStart,[fap,filePath]);               // …and relaunch with this file
+      if(!r.status)return r;
+    }
+    throw new Error("Flipper is busy — press Back on it to reach the main screen, then tap Open again");
   },
 };
 
@@ -391,6 +425,7 @@ function onDecoded(hit){
   current=hit;
   $("#fmtLabel").textContent=(FMT[hit.format]||hit.format||"Code").toUpperCase();
   $("#decoded").textContent=hit.value;
+  renderQR($("#resultQR"),hit.value);
   $("#saveHint").textContent=(hit.format&&hit.format!=="qr_code")?"Note: the Flipper QR app shows QR codes — a non-QR code may not display.":"";
   $("#resultCard").classList.remove("hidden");
   const n=$("#nameInput");n.value="";setTimeout(()=>n.focus(),50);
@@ -417,34 +452,69 @@ $("#saveBtn").onclick=async()=>{
 
 /* ---------- saved list ---------- */
 async function refreshList(){
-  const ul=$("#savedList"),empty=$("#savedEmpty"),count=$("#savedCount"),refresh=$("#refreshBtn");
-  ul.innerHTML="";
-  if(!Flip.connected){empty.textContent="Connect the Flipper to see what's saved.";empty.classList.remove("hidden");count.textContent="";refresh.classList.add("hidden");return;}
+  const empty=$("#savedEmpty"),count=$("#savedCount"),refresh=$("#refreshBtn"),search=$("#searchInput");
+  if(!Flip.connected){savedFiles=[];$("#savedList").innerHTML="";search.classList.add("hidden");empty.textContent="Connect the Flipper to see what's saved.";empty.classList.remove("hidden");count.textContent="";refresh.classList.add("hidden");return;}
   refresh.classList.remove("hidden");
   let files=[];try{files=(await Flip.list()).files.filter(f=>!f.dir&&/\.qrcode$/i.test(f.name));}catch(e){toast("Couldn't read Flipper");}
+  files.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:"base"}));
+  savedFiles=files;
   count.textContent=files.length?files.length+(files.length===1?" code":" codes"):"";
-  if(!files.length){empty.textContent="Nothing saved yet. Scan a code to add your first bus.";empty.classList.remove("hidden");return;}
+  if(!files.length){$("#savedList").innerHTML="";search.classList.add("hidden");empty.textContent="Nothing saved yet. Scan a code to add your first bus.";empty.classList.remove("hidden");return;}
+  search.classList.toggle("hidden",files.length<2);
+  renderSaved();
+}
+function renderSaved(){
+  const ul=$("#savedList"),empty=$("#savedEmpty"),search=$("#searchInput");
+  const q=(search.value||"").trim().toLowerCase();
+  const list=q?savedFiles.filter(f=>f.name.toLowerCase().includes(q)):savedFiles;
+  ul.innerHTML="";
+  if(!list.length){empty.textContent="No saved code matches “"+search.value.trim()+"”.";empty.classList.remove("hidden");return;}
   empty.classList.add("hidden");
-  for(const it of files){
+  for(const it of list){
     const li=document.createElement("li");
     const meta=document.createElement("div");meta.className="meta";
     const nm=document.createElement("div");nm.className="nm";nm.textContent=it.name.replace(/\.qrcode$/i,"");
     const cd=document.createElement("div");cd.className="cd";cd.textContent=it.name;
     meta.append(nm,cd);
+    const label=nm.textContent;
+    const eye=document.createElement("button");eye.className="btn ghost eye";eye.type="button";eye.textContent="👁";eye.title="Show the QR on this screen";
+    eye.onclick=()=>showQR(it,label);
     const go=document.createElement("button");go.className="btn primary go";go.type="button";go.textContent="Open";
     go.onclick=async()=>{
       if(!Flip.connected){toast("Connect the Flipper first");return;}
       const t=go.textContent;go.textContent="Opening…";go.disabled=true;
-      try{await Flip.open(QR_DIR+"/"+it.name);toast("Showing “"+nm.textContent+"” on the Flipper");}
-      catch(e){toast(e.message||"Open failed");}
+      try{await Flip.open(QR_DIR+"/"+it.name);toast("Showing “"+label+"” on the Flipper");}
+      catch(e){toast(e.message||"Open failed",4000);}
       finally{go.textContent=t;go.disabled=false;}
     };
-    const del=document.createElement("button");del.className="icon-btn";del.type="button";del.textContent="✕";
-    del.onclick=async()=>{del.disabled=true;try{await Flip.remove(QR_DIR+"/"+it.name);toast("Deleted “"+nm.textContent+"”");await refreshList();}catch(e){toast("Delete failed");del.disabled=false;}};
-    li.append(meta,go,del);ul.appendChild(li);
+    const del=document.createElement("button");del.className="icon-btn";del.type="button";del.textContent="✕";del.title="Delete";
+    del.onclick=async()=>{del.disabled=true;try{await Flip.remove(QR_DIR+"/"+it.name);toast("Deleted “"+label+"”");await refreshList();}catch(e){toast("Delete failed");del.disabled=false;}};
+    li.append(meta,eye,go,del);ul.appendChild(li);
   }
 }
+/* ---------- QR rendering + on-screen viewer ---------- */
+function renderQR(el,text){
+  el.innerHTML="";
+  if(typeof qrcode!=="function"){el.textContent="QR renderer unavailable";return false;}
+  try{const qr=qrcode(0,"M");qr.addData(text);qr.make();el.innerHTML=qr.createSvgTag({cellSize:8,margin:4,scalable:true});return true;}
+  catch(e){el.textContent="Couldn't render this value as a QR";return false;}
+}
+async function showQR(it,label){
+  if(!Flip.connected){toast("Connect the Flipper first");return;}
+  toast("Loading QR…",1800);
+  let val=null;
+  try{const r=await Flip.read(QR_DIR+"/"+it.name);const txt=td.decode(r.data||new Uint8Array(0));const m=txt.match(/Message:\s*(.*)/);if(m)val=m[1].trim();}catch(e){}
+  if(!val){toast("Couldn't read that code from the Flipper",3500);return;}
+  $("#ovName").textContent=label;$("#ovCode").textContent=val;renderQR($("#ovQR"),val);
+  $("#qrOverlay").classList.add("show");
+}
+function closeOverlay(){$("#qrOverlay").classList.remove("show");}
+let savedFiles=[];
 $("#refreshBtn").onclick=refreshList;
+$("#searchInput").addEventListener("input",renderSaved);
+$("#ovClose").onclick=closeOverlay;
+$("#qrOverlay").onclick=e=>{if(e.target.id==="qrOverlay")closeOverlay();};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeOverlay();});
 
 /* ---------- connection UI ---------- */
 function setChip(state){
