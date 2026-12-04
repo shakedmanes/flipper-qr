@@ -53,6 +53,7 @@ input:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:2px solid var
 #view{width:100%;height:100%;object-fit:cover;display:block}
 #reticle{position:absolute;inset:14%;border:2px solid rgba(255,255,255,.85);border-radius:16px;box-shadow:0 0 0 2000px rgba(0,0,0,.28);pointer-events:none}
 #reticle.hit{border-color:var(--accent)}
+.switchcam{position:absolute;right:10px;bottom:10px;width:auto;padding:8px 13px;border-radius:999px;font-size:.78rem;font-weight:600;background:rgba(0,0,0,.55);color:#fff;border:1px solid rgba(255,255,255,.45);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 .hint{color:var(--muted);font-size:.82rem;margin:10px 2px 0;text-align:center}
 .decoded{font-family:ui-monospace,Menlo,monospace;font-size:.95rem;word-break:break-all;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:4px 0 14px}
 .fmt{font-size:.72rem;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
@@ -95,7 +96,7 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 </header>
 <main>
   <div class="card">
-    <div id="viewWrap"><video id="view" playsinline muted></video><div id="reticle"></div></div>
+    <div id="viewWrap"><video id="view" playsinline muted></video><div id="reticle"></div><button id="switchCam" class="switchcam hidden" type="button">⟳ Switch camera</button></div>
     <div class="row" id="camRow">
       <button id="startCam" class="btn primary" type="button">Start camera</button>
       <button id="pickPhoto" class="btn ghost" type="button">Use a photo</button>
@@ -312,15 +313,67 @@ async function detect(cv,ctx){
 
 /* ---------- camera ---------- */
 const video=$("#view"),viewWrap=$("#viewWrap");let stream=null,scanning=false,scv=null,sctx=null,lastT=0;
+let camId=null;try{camId=localStorage.getItem("camId")||null;}catch(e){}
+const HIRES={width:{ideal:1920},height:{ideal:1080}};
+function scoreCam(d){
+  const l=(d.label||"").toLowerCase();let s=0;
+  if(/back|rear|environment/.test(l))s+=100;
+  if(/front|face|selfie|user/.test(l))s-=300;
+  if(/ultra|0\.5|wide.?angle|fisheye/.test(l))s-=120;   // the 0.5x super-wide lens
+  if(/tele|zoom/.test(l))s-=40;
+  if(/depth|mono|infrared|truedepth/.test(l))s-=250;
+  if(/\bback camera\b/.test(l))s+=50;                   // iOS main lens
+  const m=l.match(/camera2?\s+(\d+)/);if(m)s-=parseInt(m[1],10)*2; // Android: lower index ~ main
+  return s;
+}
+async function listCams(){try{return (await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput"&&d.deviceId);}catch(e){return [];}}
+async function chooseCamera(){
+  const devs=await listCams();if(!devs.length)return null;
+  if(camId&&devs.some(d=>d.deviceId===camId))return camId;      // honour saved / manual pick
+  if(!devs.some(d=>d.label))return null;                        // no labels yet -> let facingMode pick, re-check after permission
+  if(devs.length===1)return devs[0].deviceId;
+  return devs.slice().sort((a,b)=>scoreCam(b)-scoreCam(a))[0].deviceId;
+}
+async function applyFocus(){
+  try{const t=stream&&stream.getVideoTracks()[0];if(!t||!t.getCapabilities)return;
+    const caps=t.getCapabilities(),adv=[];
+    if(caps.focusMode&&caps.focusMode.includes("continuous"))adv.push({focusMode:"continuous"});
+    if(adv.length)await t.applyConstraints({advanced:adv});}catch(e){}
+}
+function openStream(id){
+  const v=id?Object.assign({deviceId:{exact:id}},HIRES):Object.assign({facingMode:{ideal:"environment"}},HIRES);
+  return navigator.mediaDevices.getUserMedia({video:v,audio:false});
+}
 async function startCamera(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast("No camera API");return;}
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});}
-  catch(e){toast("Camera blocked — allow access");return;}
+  try{
+    let want=await chooseCamera();
+    stream=await openStream(want);
+    if(!want){                                                  // first run: labels are available now -> pick the real back lens
+      const better=await chooseCamera();
+      const cur=stream.getVideoTracks()[0].getSettings().deviceId;
+      if(better&&better!==cur){stream.getTracks().forEach(t=>t.stop());stream=await openStream(better);want=better;}
+    }
+    if(want){camId=want;try{localStorage.setItem("camId",camId);}catch(e){}}
+    await applyFocus();
+  }catch(e){toast("Camera blocked — allow access");return;}
   video.srcObject=stream;await video.play().catch(()=>{});
   viewWrap.style.display="block";$("#camRow").classList.add("hidden");$("#scanHint").textContent="Hold steady on the QR…";
+  listCams().then(d=>$("#switchCam").classList.toggle("hidden",d.length<2));
   scv=document.createElement("canvas");sctx=scv.getContext("2d",{willReadFrequently:true});scanning=true;requestAnimationFrame(loop);
 }
-function stopCamera(){scanning=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}viewWrap.style.display="none";$("#camRow").classList.remove("hidden");}
+async function switchCamera(){
+  const devs=await listCams();if(devs.length<2){toast("Only one camera");return;}
+  const back=devs.filter(d=>/back|rear|environment/i.test(d.label));
+  const pool=back.length?back:devs;
+  const cur=stream&&stream.getVideoTracks()[0].getSettings().deviceId;
+  let idx=pool.findIndex(d=>d.deviceId===cur);idx=(idx+1)%pool.length;
+  const next=pool[idx].deviceId;camId=next;try{localStorage.setItem("camId",next);}catch(e){}
+  try{if(stream)stream.getTracks().forEach(t=>t.stop());stream=await openStream(next);video.srcObject=stream;await video.play().catch(()=>{});await applyFocus();toast("Camera "+(idx+1)+" of "+pool.length);}
+  catch(e){toast("Couldn't switch camera");}
+}
+function stopCamera(){scanning=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}viewWrap.style.display="none";$("#camRow").classList.remove("hidden");$("#switchCam").classList.add("hidden");}
+$("#switchCam").onclick=switchCamera;
 async function loop(){
   if(!scanning)return;
   if(video.readyState===video.HAVE_ENOUGH_DATA&&Date.now()-lastT>300){
