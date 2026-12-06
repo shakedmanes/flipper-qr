@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Flipper QR</title>
 <meta name="theme-color" content="#ff6a00">
+<script>try{var _t=localStorage.getItem("theme");if(_t&&_t!=="auto")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,6 +27,16 @@
     --ok:#39c47d; --bad:#ff6b6b; color-scheme:dark;
   }
 }
+:root[data-theme="light"]{
+  --bg:#f4f5f7; --surface:#fff; --surface-2:#eef0f3; --line:#d9dde3;
+  --fg:#1a1d22; --muted:#656b76; --accent:#ff6a00; --accent-ink:#fff;
+  --ok:#1f9d57; --bad:#d23b3b; color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#111317; --surface:#1a1d23; --surface-2:#22262e; --line:#30353e;
+  --fg:#eef0f3; --muted:#9aa2ad; --accent:#ff7a1a; --accent-ink:#1a1008;
+  --ok:#39c47d; --bad:#ff6b6b; color-scheme:dark;
+}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--fg);
@@ -34,6 +45,7 @@ body{background:var(--bg);color:var(--fg);
   max-width:560px;margin:0 auto;-webkit-tap-highlight-color:transparent}
 h1,h2{font-family:"Space Grotesk",Inter,sans-serif;margin:0}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 14px}
+.hdr-actions{display:flex;align-items:center;gap:8px;flex:none}
 h1{font-size:1.25rem;letter-spacing:-.01em}
 .sub{color:var(--muted);font-size:.8rem;margin-top:2px}
 .chip{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;font-weight:600;
@@ -63,7 +75,8 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 .pathnote code{font-family:ui-monospace,monospace;font-size:.74rem;color:var(--fg);background:var(--surface-2);padding:1px 5px;border-radius:5px;word-break:break-all}
 .saved{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .saved li{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
-.saved .nm{font-weight:600;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.saved .nm{font-weight:600;font-size:.98rem;word-break:break-word}
+.saved .cd{font-family:ui-monospace,monospace;font-size:.76rem;color:var(--muted);word-break:break-all;margin-top:1px}
 .saved .meta{flex:1;min-width:0}
 .acts{display:flex;align-items:center;gap:6px;flex:none}
 .iconbtn{flex:none;width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:11px;cursor:pointer;padding:0;transition:background .15s,color .15s}
@@ -108,7 +121,10 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 <body>
 <header>
   <div><h1>Flipper&nbsp;QR</h1><div class="sub">Scan a bus QR → save it to your Flipper, wirelessly</div></div>
-  <button id="bleChip" class="chip off" type="button"><span class="dot"></span><span id="bleLabel">Connect</span></button>
+  <div class="hdr-actions">
+    <button id="themeBtn" class="iconbtn" type="button" aria-label="Theme"></button>
+    <button id="bleChip" class="chip off" type="button"><span class="dot"></span><span id="bleLabel">Connect</span></button>
+  </div>
 </header>
 <main>
   <div class="card">
@@ -544,6 +560,9 @@ async function refreshList(){
   renderSaved();
 }
 const ICONS={
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8Z"/>',
+  auto:'<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>',
   eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
   flipper:'<rect x="2" y="6" width="20" height="12" rx="3"/><rect x="5" y="9" width="7" height="6" rx="1"/><circle cx="17" cy="12" r="2.2"/>',
   pencil:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
@@ -562,7 +581,8 @@ function renderSaved(){
     const li=document.createElement("li");
     const meta=document.createElement("div");meta.className="meta";
     const nm=document.createElement("div");nm.className="nm";nm.textContent=it.name.replace(/\.qrcode$/i,"");
-    meta.append(nm);
+    const cd=document.createElement("div");cd.className="cd";cd.textContent=it.name;
+    meta.append(nm,cd);
     const label=nm.textContent;
     const acts=document.createElement("div");acts.className="acts";
     const eye=iconBtn("eye","Show the QR on this screen","ghost");
@@ -651,6 +671,11 @@ $("#startCam").onclick=startCamera;
 if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
 zxInit();
 $("#pathNote").textContent=QR_DIR;
+let theme="auto";try{theme=localStorage.getItem("theme")||"auto";}catch(e){}
+function applyTheme(t){const r=document.documentElement;if(t==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",t);}
+function setThemeIcon(){const b=$("#themeBtn");if(!b)return;const n=theme==="light"?"sun":theme==="dark"?"moon":"auto";b.innerHTML=svgIcon(n);const l="Theme: "+theme+" \u2014 tap to change";b.setAttribute("aria-label",l);b.title=l;}
+function cycleTheme(){theme=theme==="auto"?"light":theme==="light"?"dark":"auto";try{localStorage.setItem("theme",theme);}catch(e){}applyTheme(theme);setThemeIcon();toast("Theme: "+theme);}
+applyTheme(theme);$("#themeBtn").onclick=cycleTheme;setThemeIcon();
 setChip();refreshList();log("Tap Connect, then pick your Flipper");
 
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
