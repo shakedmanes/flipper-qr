@@ -68,6 +68,7 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 .saved .go{flex:none;width:auto;padding:9px 16px;border-radius:10px;font-size:.86rem}
 .icon-btn{flex:none;border:none;background:transparent;color:var(--muted);font:inherit;font-size:1.05rem;cursor:pointer;padding:6px 9px;border-radius:8px}
 .icon-btn:hover{color:var(--bad);background:var(--surface-2)}
+.icon-btn.edit:hover{color:var(--accent)}
 .empty{color:var(--muted);font-size:.86rem;text-align:center;padding:14px 4px}
 .linkbtn{display:block;width:100%;margin-top:10px;background:none;border:none;color:var(--muted);font:inherit;font-size:.8rem;text-decoration:underline;cursor:pointer;padding:6px}
 .steps{color:var(--muted);font-size:.82rem;margin:8px 2px 0;padding-left:1.1em}.steps li{margin:3px 0}
@@ -80,12 +81,14 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
 .qrcap{font-size:.76rem;color:var(--muted);text-align:center;margin:0 2px 14px}
 .search{width:100%;font:inherit;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg);margin:0 0 12px}
 .saved .eye{flex:none;width:auto;padding:9px 12px;border-radius:10px;font-size:1rem;background:var(--surface-2);color:var(--fg)}
-#qrOverlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:22px;z-index:60}
-#qrOverlay.show{display:flex}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;padding:22px;z-index:60}
+.overlay.show{display:flex}
 .qrsheet{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:360px;width:100%;text-align:center}
 .qrsheet .qrbox{max-width:300px}
 .qrsheet .nm{font-weight:700;font-size:1.1rem;margin:0 0 4px}
 .qrsheet .cd{font-family:ui-monospace,monospace;font-size:.78rem;color:var(--muted);word-break:break-all;margin:0 0 16px}
+.qrsheet input[type=text]{margin:0 0 10px;text-align:center}
+.qrsheet .hintline{min-height:1.1em;color:var(--bad);font-size:.78rem;margin:0 0 12px}
 .hidden{display:none!important}
 </style>
 </head>
@@ -140,11 +143,20 @@ h2.sec span{font-size:.75rem;color:var(--muted);font-weight:500}
     </ol>
   </div>
 </main>
-<div id="qrOverlay"><div class="qrsheet">
+<div id="qrOverlay" class="overlay"><div class="qrsheet">
   <div class="nm" id="ovName"></div>
   <div class="qrbox" id="ovQR"></div>
   <div class="cd" id="ovCode"></div>
   <button class="btn primary" id="ovClose" type="button">Done</button>
+</div></div>
+<div id="renameOverlay" class="overlay"><div class="qrsheet">
+  <div class="nm">Rename code</div>
+  <input id="renameInput" type="text" autocomplete="off" enterkeyhint="done" placeholder="New name">
+  <div class="hintline" id="renameHint"></div>
+  <div class="row">
+    <button class="btn primary" id="renameSave" type="button">Save</button>
+    <button class="btn ghost" id="renameCancel" type="button">Cancel</button>
+  </div>
 </div></div>
 <div id="toast"></div>
 
@@ -187,6 +199,7 @@ const bStart =(id,name,args)=>mkMain(id,flen(16,cat([fstr(1,name),fstr(2,args)])
 const bRead  =(id,p)=>mkMain(id,flen(9,fstr(1,p)));                 // storage_read_request
 const bExit  =(id)=>mkMain(id,flen(47,new Uint8Array(0)));          // app_exit_request (close running app)
 const bLoad  =(id,p)=>mkMain(id,flen(48,fstr(1,p)));                // app_load_file_request (swap file in app)
+const bRename=(id,o,n)=>mkMain(id,flen(30,cat([fstr(1,o),fstr(2,n)]))); // storage_rename_request
 
 /* ---------- Flipper over BLE ---------- */
 const Flip={
@@ -257,6 +270,7 @@ const Flip={
   list(){return this.req(bList,[QR_DIR]);},
   remove(path){return this.req(bDelete,[path]);},
   read(path){return this.req(bRead,[path]);},
+  rename(oldP,newP){return this.req(bRename,[oldP,newP]);},
   fap:null,
   async findFap(){ // locate qrcode.fap under /ext/apps/<category>/ (cached)
     if(this.fap)return this.fap;
@@ -532,6 +546,8 @@ function renderSaved(){
     const label=nm.textContent;
     const eye=document.createElement("button");eye.className="btn ghost eye";eye.type="button";eye.textContent="👁";eye.title="Show the QR on this screen";
     eye.onclick=()=>showQR(it,label);
+    const ren=document.createElement("button");ren.className="icon-btn edit";ren.type="button";ren.textContent="✎";ren.title="Rename";
+    ren.onclick=()=>openRename(it,label);
     const go=document.createElement("button");go.className="btn primary go";go.type="button";go.textContent="Open";
     go.onclick=async()=>{
       if(!Flip.connected){toast("Connect the Flipper first");return;}
@@ -542,7 +558,7 @@ function renderSaved(){
     };
     const del=document.createElement("button");del.className="icon-btn";del.type="button";del.textContent="✕";del.title="Delete";
     del.onclick=async()=>{del.disabled=true;try{await Flip.remove(QR_DIR+"/"+it.name);toast("Deleted “"+label+"”");await refreshList();}catch(e){toast("Delete failed");del.disabled=false;}};
-    li.append(meta,eye,go,del);ul.appendChild(li);
+    li.append(meta,eye,go,ren,del);ul.appendChild(li);
   }
 }
 /* ---------- QR rendering + on-screen viewer ---------- */
@@ -562,12 +578,43 @@ async function showQR(it,label){
   $("#qrOverlay").classList.add("show");
 }
 function closeOverlay(){$("#qrOverlay").classList.remove("show");}
+/* ---------- rename a saved code ---------- */
+let renameTarget=null;
+function openRename(it,label){
+  if(!Flip.connected){toast("Connect the Flipper first");return;}
+  renameTarget=it;
+  const inp=$("#renameInput");inp.value=label;$("#renameHint").textContent="";
+  $("#renameOverlay").classList.add("show");
+  setTimeout(()=>{inp.focus();inp.select();},50);
+}
+function closeRename(){$("#renameOverlay").classList.remove("show");renameTarget=null;}
+async function doRename(){
+  if(!renameTarget)return;
+  if(!Flip.connected){toast("Connect the Flipper first");return;}
+  const it=renameTarget,cur=it.name.replace(/\.qrcode$/i,"");
+  const nm=sanitize($("#renameInput").value);
+  const hint=$("#renameHint");
+  if(!nm){hint.textContent="Give it a name.";return;}
+  if(nm===cur){closeRename();return;}
+  if(savedFiles.some(f=>f!==it&&f.name.replace(/\.qrcode$/i,"").toLowerCase()===nm.toLowerCase())){hint.textContent="“"+nm+"” already exists — pick another name.";return;}
+  const btn=$("#renameSave"),old=btn.textContent;btn.textContent="Saving…";btn.disabled=true;
+  try{
+    const r=await Flip.rename(QR_DIR+"/"+it.name,QR_DIR+"/"+nm+".qrcode");
+    if(r.status)throw new Error("Flipper error "+r.status);
+    toast("Renamed to “"+nm+"”");closeRename();await refreshList();
+  }catch(e){hint.textContent=(e.message||"Rename failed");}
+  finally{btn.textContent=old;btn.disabled=false;}
+}
 let savedFiles=[];
 $("#refreshBtn").onclick=refreshList;
 $("#searchInput").addEventListener("input",renderSaved);
 $("#ovClose").onclick=closeOverlay;
 $("#qrOverlay").onclick=e=>{if(e.target.id==="qrOverlay")closeOverlay();};
-document.addEventListener("keydown",e=>{if(e.key==="Escape")closeOverlay();});
+$("#renameSave").onclick=doRename;
+$("#renameCancel").onclick=closeRename;
+$("#renameOverlay").onclick=e=>{if(e.target.id==="renameOverlay")closeRename();};
+$("#renameInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();doRename();}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeOverlay();closeRename();}});
 
 /* ---------- connection UI ---------- */
 function setChip(state){
