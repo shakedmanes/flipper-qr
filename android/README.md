@@ -23,6 +23,11 @@ Relay app  --Wearable Data Layer, path /busqr/cmd, {cmd,v,b}-->  Watch app  --> 
 Both share applicationId **`com.flipperqr.busqr`** and must be signed with the **same key**
 (the Data Layer requires this) — debug builds satisfy it automatically.
 
+## Wear Tile
+The watch app provides a **Tile** (`QrTileService`) — swipe to it for a zero-tap QR. It shows the
+last code sent from the phone (persisted in SharedPreferences), or the default bus pass. `ShowService`
+refreshes the tile on each new code.
+
 ## Build
 Requires Android SDK (platform 31, build-tools 33), JDK 11+, Gradle 7.3.x.
 Create `local.properties` with `sdk.dir=/path/to/Android/sdk`, then:

@@ -1,6 +1,9 @@
 package com.flipperqr.busqr;
 
+import android.content.Context;
 import android.content.Intent;
+
+import androidx.wear.tiles.TileService;
 
 import com.google.android.gms.wearable.MessageEvent;
 import com.google.android.gms.wearable.WearableListenerService;
@@ -28,6 +31,11 @@ public class ShowService extends WearableListenerService {
     }
 
     private void show(String value, float bright) {
+        if (value != null && !value.isEmpty()) {
+            getSharedPreferences(QrTileService.PREFS, Context.MODE_PRIVATE)
+                .edit().putString(QrTileService.KEY_LAST, value).apply();
+            try { TileService.getUpdater(this).requestUpdate(QrTileService.class); } catch (Exception ignored) {}
+        }
         Intent i = new Intent(this, DisplayActivity.class);
         i.putExtra(DisplayActivity.EXTRA_VALUE, value);
         if (bright >= 0f) i.putExtra(DisplayActivity.EXTRA_BRIGHT, bright);
