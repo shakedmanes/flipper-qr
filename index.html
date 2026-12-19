@@ -147,6 +147,8 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
 .pill.on{border-color:color-mix(in srgb,#1f9d55 45%,var(--line))}
 .pill.on .pd{background:#1f9d55}
 .pill.on svg,.pill.on .pst{color:var(--fg)}
+.pill.busy{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))} .pill.busy .pd{background:var(--accent)}
+.pill:disabled{opacity:.55;cursor:not-allowed}
 .sheet{max-width:420px;max-height:85vh;overflow:auto;text-align:left}
 .sheethead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .sheethead .nm{font-weight:700;font-size:1.1rem;margin:0}
@@ -164,7 +166,6 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
   <div class="hdr-actions">
     <button id="helpBtn" class="iconbtn" type="button" aria-label="Setup & help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.9-2.8 2.5-2.8 2.5"/><path d="M12 17h.01"/></svg></button>
     <button id="themeBtn" class="iconbtn" type="button" aria-label="Theme"></button>
-    <button id="bleChip" class="chip off" type="button"><span class="dot"></span><span id="bleLabel">Connect</span></button>
   </div>
 </header>
 <main>
@@ -808,17 +809,11 @@ $("#renameInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDe
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeOverlay();closeRename();closeWatch();exitWatchMode();closeHelp();}});
 
 /* ---------- connection UI ---------- */
-function setChip(state){
-  const c=$("#bleChip"),l=$("#bleLabel");c.classList.remove("on","off","busy");
-  if(typeof updatePills==="function")updatePills();
-  if(state==="busy"){c.classList.add("busy");l.textContent="Connecting…";return;}
-  if(Flip.connected){c.classList.add("on");l.textContent="Flipper ready";}else{c.classList.add("off");l.textContent="Connect";}
-}
+let bleBusy=false;
+function setChip(state){bleBusy=(state==="busy");updatePills();}
 async function doConnect(all){if(Flip.connected)return;try{await Flip.connect(all);setChip();toast("Flipper connected");await refreshList();}catch(e){setChip();if(e&&e.name!=="NotFoundError")toast(e.message||"Connect failed");}}
-$("#bleChip").onclick=()=>doConnect(false);
 $("#showAllBtn").onclick=()=>doConnect(true);
 $("#startCam").onclick=startCamera;
-if(!navigator.bluetooth)$("#bleLabel").textContent="No BLE";
 zxInit();
 $("#pathNote").textContent=QR_DIR;
 let theme="auto";try{theme=localStorage.getItem("theme")||"auto";}catch(e){}
@@ -826,7 +821,7 @@ function applyTheme(t){const r=document.documentElement;if(t==="auto")r.removeAt
 function setThemeIcon(){const b=$("#themeBtn");if(!b)return;const n=theme==="light"?"sun":theme==="dark"?"moon":"auto";b.innerHTML=svgIcon(n);const l="Theme: "+theme+" \u2014 tap to change";b.setAttribute("aria-label",l);b.title=l;}
 function cycleTheme(){theme=theme==="auto"?"light":theme==="light"?"dark":"auto";try{localStorage.setItem("theme",theme);}catch(e){}applyTheme(theme);setThemeIcon();toast("Theme: "+theme);}
 applyTheme(theme);$("#themeBtn").onclick=cycleTheme;setThemeIcon();
-setChip();refreshList();log("Tap Connect, then pick your Flipper");
+setChip();refreshList();log("Tap the Flipper pill, then pick your Flipper");
 (function(){const v=hashVal();if(v)enterWatchMode(v);})();
 window.addEventListener("hashchange",()=>{const v=hashVal();if(v)enterWatchMode(v);else exitWatchMode();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&document.body.classList.contains("wmode"))requestWake();});
@@ -834,13 +829,13 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 function selHelpTab(t){const fl=t!=="watch";$("#tabFlipper").classList.toggle("sel",fl);$("#tabWatch").classList.toggle("sel",!fl);$("#paneFlipper").classList.toggle("hidden",!fl);$("#paneWatch").classList.toggle("hidden",fl);}
 function openHelp(t){selHelpTab(t);$("#helpOverlay").classList.add("show");}
 function closeHelp(){$("#helpOverlay").classList.remove("show");}
-function updatePills(){const fp=$("#flipPill"),wp=$("#watchPill");if(fp){fp.classList.toggle("on",!!Flip.connected);$("#flipPillSt").textContent=Flip.connected?"on":"connect";}if(wp){wp.classList.toggle("on",watchMode);$("#watchPillSt").textContent=watchMode?"on":"set up ›";}}
+function updatePills(){const fp=$("#flipPill"),wp=$("#watchPill");if(fp){const noBle=!navigator.bluetooth;fp.disabled=noBle;fp.classList.toggle("on",!!Flip.connected&&!bleBusy);fp.classList.toggle("busy",bleBusy);$("#flipPillSt").textContent=noBle?"no BLE":bleBusy?"connecting…":Flip.connected?"on":"connect";}if(wp){wp.classList.toggle("on",watchMode);$("#watchPillSt").textContent=watchMode?"on":"set up ›";}}
 $("#helpBtn").onclick=()=>openHelp("flipper");
 $("#helpClose").onclick=closeHelp;
 $("#helpOverlay").onclick=e=>{if(e.target.id==="helpOverlay")closeHelp();};
 $("#tabFlipper").onclick=()=>selHelpTab("flipper");
 $("#tabWatch").onclick=()=>selHelpTab("watch");
-$("#flipPill").onclick=()=>{if(!Flip.connected)doConnect(false);else openHelp("flipper");};
+$("#flipPill").onclick=()=>{if(bleBusy)return;if(!Flip.connected)doConnect(false);else openHelp("flipper");};
 $("#watchPill").onclick=()=>openHelp("watch");
 const wmToggle=$("#watchModeToggle");if(wmToggle){wmToggle.checked=watchMode;$("#watchModeState").textContent=watchMode?"on":"";
   wmToggle.addEventListener("change",e=>{watchMode=e.target.checked;try{localStorage.setItem("watchMode",watchMode?"1":"0");}catch(_){}$("#watchModeState").textContent=watchMode?"on":"";updatePills();renderSaved();});}
