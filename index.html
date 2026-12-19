@@ -133,6 +133,8 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
 #watchStageBox{background:#fff;border-radius:18px;padding:3.5vmin;width:88vmin;height:88vmin;max-width:460px;max-height:460px;display:flex;align-items:center;justify-content:center}
 #watchStageBox svg{width:100%;height:100%;display:block}
 #stageTap{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:15px;line-height:1;cursor:pointer}
+.brightlbl{display:flex;justify-content:space-between;font-size:.82rem;color:var(--muted);margin:4px 2px 6px;font-weight:600}
+.bright{width:100%;margin:0 0 14px;accent-color:var(--accent)}
 .hidden{display:none!important}
 </style>
 </head>
@@ -207,21 +209,15 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
 </div></div>
 <div id="watchOverlay" class="overlay"><div class="qrsheet watchsheet">
   <div class="nm" id="watchName"></div>
-  <p class="wnote">Open this link on your Galaxy Watch to show the QR on your wrist — it works on its own, no Flipper needed once it’s open.</p>
+  <p class="wnote">Send this code to your Galaxy Watch. Needs the Bus QR watch app installed.</p>
   <div class="watchframe"><div class="wqr" id="watchPreview"></div></div>
-  <div class="wlinkrow">
-    <input id="watchLink" type="text" readonly aria-label="Watch link">
-    <button class="btn ghost" id="watchCopy" type="button">Copy</button>
-  </div>
-  <div class="wscan">
-    <div class="wqr small" id="watchLinkQR"></div>
-    <div class="qrcap">Scan with another device to open the link.</div>
-  </div>
+  <label class="brightlbl" for="watchBright">Brightness on watch <span id="watchBrightVal">40%</span></label>
+  <input id="watchBright" class="bright" type="range" min="5" max="100" step="5" value="40">
   <div class="row">
-    <button class="btn primary" id="watchOpen" type="button">Preview full-screen</button>
-    <button class="btn ghost hidden" id="watchShare" type="button">Share…</button>
+    <button class="btn primary" id="watchShow" type="button">Show on watch</button>
+    <button class="btn ghost" id="watchCloseScreen" type="button">Close watch screen</button>
   </div>
-  <button class="linkbtn" id="watchClose" type="button">Close</button>
+  <button class="linkbtn" id="watchClose" type="button">Done</button>
 </div></div>
 <div id="watchStage"><div id="watchStageBox"></div><button id="stageTap" type="button" aria-label="Exit watch view">✕</button></div>
 <div id="toast"></div>
@@ -671,15 +667,15 @@ async function showOnWatch(it,label){
   try{const r=await Flip.read(QR_DIR+"/"+it.name);const txt=td.decode(r.data||new Uint8Array(0));const m=txt.match(/Message:\s*(.*)/);if(m)val=m[1].trim();}catch(e){}
   if(!val){toast("Couldn\u2019t read that code from the Flipper",3500);return;}
   watchVal=val;
-  const link=watchLink(val);
   $("#watchName").textContent=label;
   renderQR($("#watchPreview"),val);
-  renderQR($("#watchLinkQR"),link);
-  $("#watchLink").value=link;
-  $("#watchShare").classList.toggle("hidden",!navigator.share);
   $("#watchOverlay").classList.add("show");
 }
 function closeWatch(){$("#watchOverlay").classList.remove("show");}
+let watchBright=40;try{watchBright=parseInt(localStorage.getItem("watchBright")||"40",10)||40;}catch(e){}
+function fireScheme(u){try{location.href=u;}catch(e){}}
+function sendWatchShow(){if(!watchVal){toast("No code loaded");return;}fireScheme("busqr://show?v="+encodeURIComponent(watchVal)+"&b="+(watchBright/100).toFixed(2));toast("Sent to watch");}
+function sendWatchClose(){fireScheme("busqr://close");toast("Closing on watch");}
 async function requestWake(){try{if("wakeLock" in navigator)wakeLock=await navigator.wakeLock.request("screen");}catch(e){}}
 function enterWatchMode(val){renderQR($("#watchStageBox"),val);document.body.classList.add("wmode");requestWake();}
 function exitWatchMode(){if(!document.body.classList.contains("wmode"))return;document.body.classList.remove("wmode");if(wakeLock){try{wakeLock.release();}catch(e){}wakeLock=null;}if(location.hash)history.replaceState(null,"",location.pathname+location.search);}
@@ -717,10 +713,11 @@ $("#ovClose").onclick=closeOverlay;
 $("#qrOverlay").onclick=e=>{if(e.target.id==="qrOverlay")closeOverlay();};
 $("#watchClose").onclick=closeWatch;
 $("#watchOverlay").onclick=e=>{if(e.target.id==="watchOverlay")closeWatch();};
-$("#watchOpen").onclick=()=>{closeWatch();if(watchVal)enterWatchMode(watchVal);};
 $("#stageTap").onclick=exitWatchMode;
-$("#watchCopy").onclick=async()=>{const f=$("#watchLink");try{await navigator.clipboard.writeText(f.value);}catch(e){f.select();try{document.execCommand("copy");}catch(_){}}toast("Link copied");};
-$("#watchShare").onclick=async()=>{try{await navigator.share({title:"Bus QR for my watch",url:$("#watchLink").value});}catch(e){}};
+$("#watchShow").onclick=sendWatchShow;
+$("#watchCloseScreen").onclick=sendWatchClose;
+$("#watchBright").value=watchBright;$("#watchBrightVal").textContent=watchBright+"%";
+$("#watchBright").addEventListener("input",e=>{watchBright=parseInt(e.target.value,10)||40;$("#watchBrightVal").textContent=watchBright+"%";try{localStorage.setItem("watchBright",String(watchBright));}catch(_){}});
 $("#renameSave").onclick=doRename;
 $("#renameCancel").onclick=closeRename;
 $("#renameOverlay").onclick=e=>{if(e.target.id==="renameOverlay")closeRename();};
