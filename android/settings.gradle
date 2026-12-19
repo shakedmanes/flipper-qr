@@ -1,0 +1,2 @@
+rootProject.name = "BusQR"
+include ':mobile', ':wear'
