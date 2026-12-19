@@ -138,18 +138,41 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
 .wtoggle{display:flex;align-items:center;gap:10px;font-size:.92rem;margin:2px 2px 12px;cursor:pointer}
 .wtoggle input{width:18px;height:18px;accent-color:var(--accent);flex:none}
 #watchModeState{color:var(--ok,#1f9d55)}
+.devrow{display:flex;gap:8px;margin:0 0 4px}
+.pill{flex:1;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-weight:600;font-size:.86rem;cursor:pointer}
+.pill .pd{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.pill svg{width:16px;height:16px;flex:none;color:var(--muted)}
+.pill .pst{margin-left:auto;font-weight:500;font-size:.74rem;color:var(--muted)}
+.pill:active{transform:translateY(1px)}
+.pill.on{border-color:color-mix(in srgb,#1f9d55 45%,var(--line))}
+.pill.on .pd{background:#1f9d55}
+.pill.on svg,.pill.on .pst{color:var(--fg)}
+.sheet{max-width:420px;max-height:85vh;overflow:auto;text-align:left}
+.sheethead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.sheethead .nm{font-weight:700;font-size:1.1rem;margin:0}
+.tabs{display:flex;gap:6px;background:var(--surface-2);border-radius:11px;padding:4px;margin:0 0 14px}
+.tab{flex:1;padding:8px;border:none;background:transparent;color:var(--muted);font:inherit;font-weight:600;border-radius:8px;cursor:pointer}
+.tab.sel{background:var(--surface);color:var(--fg)}
+.pane{display:flex;flex-direction:column;gap:12px}
+.diag summary{cursor:pointer;color:var(--muted);font-size:.8rem}
 .hidden{display:none!important}
 </style>
 </head>
 <body>
 <header>
-  <div><h1>Flipper&nbsp;QR</h1><div class="sub">Scan a bus QR → save it to your Flipper, wirelessly</div></div>
+  <div><h1>Flipper&nbsp;QR</h1><div class="sub">Scan a bus QR → show it on your Flipper, watch, or phone</div></div>
   <div class="hdr-actions">
+    <button id="helpBtn" class="iconbtn" type="button" aria-label="Setup & help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.8 2.8 0 0 1 5.4 1c0 1.9-2.8 2.5-2.8 2.5"/><path d="M12 17h.01"/></svg></button>
     <button id="themeBtn" class="iconbtn" type="button" aria-label="Theme"></button>
     <button id="bleChip" class="chip off" type="button"><span class="dot"></span><span id="bleLabel">Connect</span></button>
   </div>
 </header>
 <main>
+  <div class="devrow">
+    <button id="flipPill" class="pill" type="button"><span class="pd"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><rect x="5" y="9" width="7" height="6" rx="1"/><circle cx="17" cy="12" r="2.2"/></svg>Flipper<span class="pst" id="flipPillSt">connect</span></button>
+    <button id="watchPill" class="pill" type="button"><span class="pd"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2.5"/><path d="M9.5 7l.5-3.5h4l.5 3.5"/><path d="M9.5 17l.5 3.5h4l.5-3.5"/></svg>Watch<span class="pst" id="watchPillSt">set up ›</span></button>
+  </div>
+
   <div class="card">
     <div id="viewWrap"><video id="view" playsinline muted></video><div id="reticle"></div><button id="switchCam" class="switchcam hidden" type="button">⟳ Switch camera</button></div>
     <div class="row" id="camRow">
@@ -157,14 +180,13 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
       <button id="pickPhoto" class="btn ghost" type="button">Use a photo</button>
     </div>
     <input id="fileInput" type="file" accept="image/*" class="hidden">
-    <div class="hint" id="scanHint">Point the camera at the QR, or pick a saved photo.</div>
+    <div class="hint" id="scanHint">Point at the bus QR, or pick a photo.</div>
   </div>
 
   <div class="card hidden" id="resultCard">
     <div class="fmt" id="fmtLabel">QR CODE</div>
     <div class="decoded" id="decoded"></div>
     <div class="qrbox" id="resultQR"></div>
-    <div class="qrcap">Another phone can scan this QR straight off your screen.</div>
     <label class="fld" for="nameInput">Save as (bus number / name)</label>
     <input id="nameInput" type="text" autocomplete="off" placeholder="e.g. 480" enterkeyhint="done">
     <div class="row" style="margin-top:12px">
@@ -179,40 +201,13 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
   </div>
 
   <div class="card">
-    <h2 class="sec">On the Flipper <span id="savedCount"></span></h2>
-    <div class="pathnote">Stored on the Flipper's SD card in <code id="pathNote"></code> — also visible in the <b>QR Code</b> app.</div>
-    <input id="searchInput" class="search hidden" type="search" inputmode="search" autocomplete="off" placeholder="Search saved codes by name…">
+    <h2 class="sec">Your codes <span id="savedCount"></span></h2>
+    <input id="searchInput" class="search hidden" type="search" inputmode="search" autocomplete="off" placeholder="Search by name…">
     <ul class="saved" id="savedList"></ul>
     <div class="empty hidden" id="savedEmpty"></div>
     <button id="refreshBtn" class="btn ghost hidden" type="button" style="margin-top:10px">Refresh list</button>
-    <button id="showAllBtn" class="linkbtn" type="button">Don't see your Flipper? Show all Bluetooth devices</button>
-    <div id="log"></div>
   </div>
 
-  <div class="card" id="watchCard">
-    <h2 class="sec">On your Galaxy Watch <span id="watchModeState"></span></h2>
-    <label class="wtoggle"><input type="checkbox" id="watchModeToggle"><span>Show a <b>Watch</b> button on each code</span></label>
-    <p class="pathnote">Sends the QR to the <b>Bus QR</b> watch app over Bluetooth. One-time setup:</p>
-    <div class="row">
-      <a class="btn ghost" id="dlRelay" href="android/dist/BusQR-relay-phone.apk" download>Phone relay APK</a>
-      <a class="btn ghost" id="dlWatch" href="android/dist/BusQR-watch.apk" download>Watch APK</a>
-    </div>
-    <ol class="steps">
-      <li>Tap <b>Phone relay APK</b> → allow “install unknown apps” → install.</li>
-      <li>Install <b>Bugjaeger</b> (Play Store). On the watch: Settings → About → tap <b>Software version</b> 7×, then Developer options → <b>Wireless debugging</b> on.</li>
-      <li>In Bugjaeger, connect to the watch, then install the <b>Watch APK</b>.</li>
-      <li>Flip the toggle above — a Watch button appears on every code.</li>
-    </ol>
-  </div>
-  <div class="card" id="helpCard">
-    <h2 class="sec">First time?</h2>
-    <ol class="steps">
-      <li>On the Flipper, make sure <b>Bluetooth is on</b> (Settings → Bluetooth).</li>
-      <li>Tap <b>Connect</b> (top right), pick your Flipper, confirm the pairing code on both.</li>
-      <li>Tap <b>Start camera</b>, aim at the bus QR, name it, <b>Save</b> — it flies over by Bluetooth.</li>
-      <li>On the bus: open <b>QR Code</b> on the Flipper, pick the bus, show it to HopOn.</li>
-    </ol>
-  </div>
 </main>
 <div id="qrOverlay" class="overlay"><div class="qrsheet">
   <div class="nm" id="ovName"></div>
@@ -242,6 +237,37 @@ body.wmode #watchStage{display:flex;position:fixed;inset:0;z-index:300;align-ite
   <button class="linkbtn" id="watchClose" type="button">Done</button>
 </div></div>
 <div id="watchStage"><div id="watchStageBox"></div><button id="stageTap" type="button" aria-label="Exit watch view">✕</button></div>
+<div id="helpOverlay" class="overlay"><div class="qrsheet sheet">
+  <div class="sheethead"><div class="nm">Setup &amp; help</div><button id="helpClose" class="iconbtn ghost" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="tabs">
+    <button class="tab sel" id="tabFlipper" type="button">Flipper</button>
+    <button class="tab" id="tabWatch" type="button">Galaxy Watch</button>
+  </div>
+  <div class="pane" id="paneFlipper">
+    <ol class="steps">
+      <li>On the Flipper, turn <b>Bluetooth on</b> (Settings → Bluetooth).</li>
+      <li>Tap <b>Connect</b> (top right), pick your Flipper, confirm the code on both.</li>
+      <li>Scan a bus QR, name it, <b>Save to Flipper</b>.</li>
+      <li>On the bus: open <b>QR Code</b> on the Flipper, pick the bus, show it to HopOn.</li>
+    </ol>
+    <button id="showAllBtn" class="linkbtn" type="button">Don't see your Flipper? Show all Bluetooth devices</button>
+    <p class="pathnote">Saved on the Flipper's SD card in <code id="pathNote"></code> — also in the <b>QR Code</b> app.</p>
+    <details class="diag"><summary>Diagnostics</summary><div id="log"></div></details>
+  </div>
+  <div class="pane hidden" id="paneWatch">
+    <label class="wtoggle"><input type="checkbox" id="watchModeToggle"><span>Show a <b>Watch</b> button on each code <span id="watchModeState"></span></span></label>
+    <div class="row">
+      <a class="btn ghost" id="dlRelay" href="android/dist/BusQR-relay-phone.apk" download>Phone relay APK</a>
+      <a class="btn ghost" id="dlWatch" href="android/dist/BusQR-watch.apk" download>Watch APK</a>
+    </div>
+    <ol class="steps">
+      <li>Tap <b>Phone relay APK</b> → allow “install unknown apps” → install.</li>
+      <li>Install <b>Bugjaeger</b> (Play Store). On the watch: Settings → About → tap <b>Software version</b> 7×, then Developer options → <b>Wireless debugging</b> on.</li>
+      <li>In Bugjaeger, connect to the watch, then install the <b>Watch APK</b>.</li>
+      <li>Add the <b>Bus QR</b> tile (long-press the watch face → Tiles) — swipe to it, zero taps.</li>
+    </ol>
+  </div>
+</div></div>
 <div id="toast"></div>
 
 <script src="zxing-reader.js"></script>
@@ -775,11 +801,12 @@ $("#renameSave").onclick=doRename;
 $("#renameCancel").onclick=closeRename;
 $("#renameOverlay").onclick=e=>{if(e.target.id==="renameOverlay")closeRename();};
 $("#renameInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();doRename();}});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeOverlay();closeRename();closeWatch();exitWatchMode();}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeOverlay();closeRename();closeWatch();exitWatchMode();closeHelp();}});
 
 /* ---------- connection UI ---------- */
 function setChip(state){
   const c=$("#bleChip"),l=$("#bleLabel");c.classList.remove("on","off","busy");
+  if(typeof updatePills==="function")updatePills();
   if(state==="busy"){c.classList.add("busy");l.textContent="Connecting…";return;}
   if(Flip.connected){c.classList.add("on");l.textContent="Flipper ready";}else{c.classList.add("off");l.textContent="Connect";}
 }
@@ -800,8 +827,20 @@ setChip();refreshList();log("Tap Connect, then pick your Flipper");
 window.addEventListener("hashchange",()=>{const v=hashVal();if(v)enterWatchMode(v);else exitWatchMode();});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&document.body.classList.contains("wmode"))requestWake();});
 
+function selHelpTab(t){const fl=t!=="watch";$("#tabFlipper").classList.toggle("sel",fl);$("#tabWatch").classList.toggle("sel",!fl);$("#paneFlipper").classList.toggle("hidden",!fl);$("#paneWatch").classList.toggle("hidden",fl);}
+function openHelp(t){selHelpTab(t);$("#helpOverlay").classList.add("show");}
+function closeHelp(){$("#helpOverlay").classList.remove("show");}
+function updatePills(){const fp=$("#flipPill"),wp=$("#watchPill");if(fp){fp.classList.toggle("on",!!Flip.connected);$("#flipPillSt").textContent=Flip.connected?"on":"connect";}if(wp){wp.classList.toggle("on",watchMode);$("#watchPillSt").textContent=watchMode?"on":"set up ›";}}
+$("#helpBtn").onclick=()=>openHelp("flipper");
+$("#helpClose").onclick=closeHelp;
+$("#helpOverlay").onclick=e=>{if(e.target.id==="helpOverlay")closeHelp();};
+$("#tabFlipper").onclick=()=>selHelpTab("flipper");
+$("#tabWatch").onclick=()=>selHelpTab("watch");
+$("#flipPill").onclick=()=>{if(!Flip.connected)doConnect(false);else openHelp("flipper");};
+$("#watchPill").onclick=()=>openHelp("watch");
 const wmToggle=$("#watchModeToggle");if(wmToggle){wmToggle.checked=watchMode;$("#watchModeState").textContent=watchMode?"on":"";
-  wmToggle.addEventListener("change",e=>{watchMode=e.target.checked;try{localStorage.setItem("watchMode",watchMode?"1":"0");}catch(_){}$("#watchModeState").textContent=watchMode?"on":"";renderSaved();});}
+  wmToggle.addEventListener("change",e=>{watchMode=e.target.checked;try{localStorage.setItem("watchMode",watchMode?"1":"0");}catch(_){}$("#watchModeState").textContent=watchMode?"on":"";updatePills();renderSaved();});}
+updatePills();
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}
 </script>
 </body>
