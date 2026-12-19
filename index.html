@@ -720,6 +720,10 @@ function renderSaved(){
       const del=iconBtn("trash","Delete “"+label+"”","ghost danger");
       del.onclick=async()=>{del.disabled=true;try{await Flip.remove(QR_DIR+"/"+it.name);delete codeCache[it.name];try{localStorage.setItem("codeCache",JSON.stringify(codeCache));}catch(_){}toast("Deleted “"+label+"”");await refreshList();}catch(e){toast("Delete failed");del.disabled=false;}};
       acts.append(ren,del);
+    }else{
+      const del=iconBtn("trash","Remove “"+label+"” from this phone","ghost danger");
+      del.onclick=()=>{delete codeCache[it.name];try{localStorage.setItem("codeCache",JSON.stringify(codeCache));}catch(_){}toast("Removed “"+label+"” from phone");refreshList();};
+      acts.appendChild(del);
     }
     li.append(meta,acts);ul.appendChild(li);
   }
