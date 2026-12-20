@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.flipperqr.busqr">
+    <queries>
+        <package android:name="co.hopon.client" />
+    </queries>
     <application
         android:label="Bus QR Relay"
         android:icon="@drawable/ic_launcher"
@@ -17,6 +20,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="busqr" android:host="show" />
                 <data android:scheme="busqr" android:host="close" />
+                <data android:scheme="busqr" android:host="hopon" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

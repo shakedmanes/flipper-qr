@@ -26,6 +26,9 @@ public class RelayActivity extends Activity {
         if (intent == null) { finish(); return; }
         Uri d = intent.getData();
         String host = d != null ? d.getHost() : null;
+
+        if ("hopon".equals(host)) { openApp("co.hopon.client"); return; }
+
         byte[] payload;
         String feedback;
 
@@ -81,6 +84,31 @@ public class RelayActivity extends Activity {
         if (--pending[0] <= 0) {
             toast(anyOk[0] ? feedback : "Watch didn't receive it");
             finish();
+        }
+    }
+
+    /** Open an installed app by package (app-to-app launch, no BROWSABLE limit); fall back to its store page. */
+    private void openApp(String pkg) {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try { startActivity(launch); toast("Opening HopOn"); finish(); return; }
+            catch (Exception ignored) {}
+        }
+        openStore(pkg);
+        finish();
+    }
+
+    private void openStore(String pkg) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://play.google.com/store/apps/details?id=" + pkg))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception ignored) { toast("Couldn't open HopOn"); }
         }
     }
 

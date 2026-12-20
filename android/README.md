@@ -11,7 +11,7 @@ Relay app  --Wearable Data Layer, path /busqr/cmd, {cmd,v,b}-->  Watch app  --> 
 ```
 
 ## Open contract
-- **URI (PWA → relay):** `busqr://show?v=<value>&b=<0..1>` or `busqr://close`
+- **URI (PWA → relay):** `busqr://show?v=<value>&b=<0..1>`, `busqr://close`, or `busqr://hopon` (relay opens the HopOn app `co.hopon.client`, falling back to its store page)
 - **Data Layer (relay → watch):** path `/busqr/cmd`, UTF-8 JSON `{"cmd":"show","v":"…","b":0.4}` or `{"cmd":"close"}`
   - `/busqr/show` (raw value string) is also accepted for back-compat.
 - Watch default brightness: **40%** (floor 5%). Add new fields/commands to the JSON without reinstalling plumbing.

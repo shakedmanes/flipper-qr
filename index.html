@@ -832,7 +832,7 @@ function selHelpTab(t){const fl=t!=="watch";$("#tabFlipper").classList.toggle("s
 function openHelp(t){selHelpTab(t);$("#helpOverlay").classList.add("show");}
 function closeHelp(){$("#helpOverlay").classList.remove("show");}
 function updatePills(){const fp=$("#flipPill"),wp=$("#watchPill");if(fp){const noBle=!navigator.bluetooth;fp.disabled=noBle;fp.classList.toggle("on",!!Flip.connected&&!bleBusy);fp.classList.toggle("busy",bleBusy);$("#flipPillSt").textContent=noBle?"no BLE":bleBusy?"connecting…":Flip.connected?"on":"connect";}if(wp){wp.classList.toggle("on",watchMode);$("#watchPillSt").textContent=watchMode?"on":"set up ›";}}
-function openHopOn(){const ua=navigator.userAgent||"";const play="https://play.google.com/store/apps/details?id=co.hopon.client";if(/Android/i.test(ua)){location.href="intent://#Intent;package=co.hopon.client;S.browser_fallback_url="+encodeURIComponent(play)+";end";}else if(/iPhone|iPad|iPod/i.test(ua)){location.href="https://apps.apple.com/app/id807807458";}else{window.open(play,"_blank","noopener");}}
+function openHopOn(){const ua=navigator.userAgent||"";if(/Android/i.test(ua)){fireScheme("busqr://hopon");}else if(/iPhone|iPad|iPod/i.test(ua)){location.href="https://apps.apple.com/app/id807807458";}else{window.open("https://play.google.com/store/apps/details?id=co.hopon.client","_blank","noopener");}}
 $("#hoponBtn").onclick=openHopOn;
 $("#helpBtn").onclick=()=>openHelp("flipper");
 $("#helpClose").onclick=closeHelp;
